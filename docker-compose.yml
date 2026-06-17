@@ -1,33 +1,4 @@
-version: '3.8'
-
 services:
-  # ─── Ollama (Local LLM Server) ────────────────────────────────────────────
-  ollama:
-    image: ollama/ollama:latest
-    container_name: linguam_ollama
-    restart: always
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    # Pull the required models on first startup
-    entrypoint: >
-      /bin/sh -c "
-        ollama serve &
-        sleep 10 &&
-        ollama pull nomic-embed-text &&
-        ollama pull gemma3:1b &&
-        ollama pull qwen2.5:1.5b &&
-        ollama pull llama3.2:1b &&
-        wait
-      "
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 120s
-
   # ─── ChromaDB (Vector Database) ───────────────────────────────────────────
   chromadb:
     image: chromadb/chroma:latest
@@ -41,10 +12,11 @@ services:
       - IS_PERSISTENT=TRUE
       - ALLOW_RESET=TRUE
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/v1/heartbeat || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 20s
 
   # ─── Flask Backend ────────────────────────────────────────────────────────
   backend:
@@ -56,15 +28,14 @@ services:
     depends_on:
       chromadb:
         condition: service_healthy
-      ollama:
-        condition: service_healthy
     ports:
       - "5000:5000"
     environment:
       - SECRET_KEY=linguam-production-secret-key-2024
       - JWT_SECRET_KEY=linguam-jwt-production-key-2024
       - DATABASE_URL=sqlite:////app/data/linguam.db
-      - OLLAMA_BASE_URL=http://ollama:11434
+      # Ollama runs on the host machine — connect via host.docker.internal
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
       - CHROMADB_HOST=chromadb
       - CHROMADB_PORT=8000
       - CHROMADB_PERSIST_DIR=/app/vector_db
@@ -76,12 +47,14 @@ services:
       - backend_datasets:/app/datasets
       - backend_vectors:/app/vector_db
       - backend_audio:/app/backend/static/audio
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      test: ["CMD-SHELL", "curl -f http://localhost:5000/api/health || exit 1"]
       interval: 20s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 40s
 
   # ─── React Frontend (Nginx) ───────────────────────────────────────────────
   frontend:
@@ -97,7 +70,6 @@ services:
       - "80:80"
 
 volumes:
-  ollama_data:
   chroma_data:
   backend_data:
   backend_datasets:
