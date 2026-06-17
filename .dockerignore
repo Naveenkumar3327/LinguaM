@@ -1,0 +1,25 @@
+# Python
+backend/venv/
+backend/__pycache__/
+backend/*.pyc
+backend/.pytest_cache/
+**/__pycache__/
+**/*.pyc
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.cache/
+
+# DB & vector data (mounted as volumes)
+backend/linguam.db
+vector_db/
+
+# Git
+.git/
+.gitignore
+
+# Misc
+*.log
+.env
+*.DS_Store
