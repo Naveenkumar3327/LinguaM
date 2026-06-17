@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: linguam_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: linguam_secure_password_9081
+      POSTGRES_DB: linguam
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: linguam_chroma
+    restart: always
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/data
+
+  backend:
+    build: ./backend
+    container_name: linguam_backend
+    restart: always
+    depends_on:
+      - postgres
+      - chromadb
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:linguam_secure_password_9081@postgres:5432/linguam
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - CHROMADB_PERSIST_DIR=/app/vector_db
+      - UPLOAD_FOLDER=/app/datasets
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - backend_datasets:/app/datasets
+      - backend_vectors:/app/vector_db
+
+  frontend:
+    build: ./frontend
+    container_name: linguam_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+  chroma_data:
+  backend_datasets:
+  backend_vectors:
